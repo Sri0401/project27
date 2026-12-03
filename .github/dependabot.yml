@@ -1,0 +1,61 @@
+# Weekly dependency update PRs. Minor and patch updates are grouped per ecosystem to keep the
+# PR count low; major updates arrive one per PR so each can be reviewed on its own.
+# Security updates (Settings > Code security > Dependabot security updates) are opened as soon
+# as an advisory is published, independently of this schedule.
+version: 2
+
+updates:
+  - package-ecosystem: pip
+    directories: ["/api", "/pipeline"]
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      python-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: maven
+    directory: /ingestor
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      maven-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directories: ["/api", "/ingestor", "/web"]
+    schedule:
+      interval: weekly
+      day: monday
+    ignore:
+      # The images track Python 3.11 and Java 21, matching CI. Moving runtime is a deliberate change.
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    ignore:
+      # A PostgreSQL or MongoDB major upgrade needs a data migration, not just a new tag.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  - package-ecosystem: terraform
+    directory: /deploy/terraform
+    schedule:
+      interval: weekly
+      day: monday
