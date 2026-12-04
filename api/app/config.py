@@ -21,6 +21,9 @@ class Settings:
     api_key: str = ""
     # Git commit being served. The VM's deploy script sets it, so CI can confirm a rollout.
     app_version: str = "dev"
+    # Git commit the image was built from, baked in at build time (Dockerfile ARG GIT_COMMIT).
+    # Unlike app_version, it cannot claim a release whose code was never built.
+    build_commit: str = "unknown"
     cors_origins: tuple[str, ...] = ()
     # Serve the web/ folder from the API. Only useful when running without Nginx.
     serve_static: bool = False
@@ -38,6 +41,7 @@ class Settings:
             manifest_path=Path(os.getenv("MANIFEST_PATH", str(defaults.manifest_path))),
             api_key=os.getenv("API_KEY", ""),
             app_version=os.getenv("APP_VERSION") or "dev",
+            build_commit=os.getenv("BUILD_COMMIT") or "unknown",
             cors_origins=tuple(o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()),
             serve_static=os.getenv("SERVE_STATIC", "false").lower() == "true",
             static_dir=Path(os.getenv("STATIC_DIR", str(defaults.static_dir))),

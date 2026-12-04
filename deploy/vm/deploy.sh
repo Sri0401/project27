@@ -40,6 +40,10 @@ roll_out() {
     return 1
   fi
   set_version "${commit:0:7}" || return 1
+  # Baked into the API image and reported by /api/health as "commit": it comes from the code
+  # actually checked out, so it can't disagree with what was built.
+  GIT_COMMIT="$(git rev-parse --short=7 HEAD)" || return 1
+  export GIT_COMMIT
   docker compose build --quiet || return 1
   # Load the dataset first (a cheap snapshot load; starts the databases if needed), then start the
   # new version. The new APP_VERSION makes Compose recreate the API, which records the manifest on
@@ -52,7 +56,9 @@ roll_out() {
 healthy() {
   local deadline=$((SECONDS + HEALTH_TIMEOUT))
   while ((SECONDS < deadline)); do
-    if curl -fsS --max-time 5 "$HEALTH_URL" | jq -e --arg v "${1:0:7}" '.status == "ok" and .version == $v' >/dev/null 2>&1; then
+    # "commit" is checked too when present. Commits from before it existed don't report it, and a
+    # rollback to one of them must still count as healthy.
+    if curl -fsS --max-time 5 "$HEALTH_URL"       | jq -e --arg v "${1:0:7}" '.status == "ok" and .version == $v and ((.commit // $v) == $v)' >/dev/null 2>&1; then
       return 0
     fi
     sleep 5

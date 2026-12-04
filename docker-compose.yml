@@ -50,7 +50,11 @@ services:
     restart: "no"
 
   api:
-    build: ./api
+    build:
+      context: ./api
+      args:
+        # Set by deploy/vm/deploy.sh from the checked-out commit; /api/health reports it as "commit".
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
     environment:
       DATA_BACKEND: postgres
       DATABASE_URL: postgresql://urbanpulse:${POSTGRES_PASSWORD}@postgres:5432/urbanpulse

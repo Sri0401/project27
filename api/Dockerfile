@@ -23,6 +23,11 @@ COPY app ./app
 RUN useradd --system --uid 10001 app
 USER app
 
+# The commit this image is built from (deploy/vm/deploy.sh passes it). Declared late, so a new
+# commit only rebuilds this layer. /api/health reports it as "commit".
+ARG GIT_COMMIT=unknown
+ENV BUILD_COMMIT=$GIT_COMMIT
+
 EXPOSE 8000
 HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2)"

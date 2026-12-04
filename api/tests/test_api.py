@@ -20,6 +20,7 @@ def test_health(client):
         "status": "ok",
         "backend": "memory",
         "version": "dev",
+        "commit": "unknown",
         "checks": {"suburb_store": True, "dataset_store": True},
     }
 
@@ -34,6 +35,22 @@ def test_health_reports_deployed_version(tmp_path):
     settings = Settings(data_backend="memory", sample_csv=FIXTURE_CSV, app_version="1a2b3c4")
     with TestClient(create_app(settings)) as c:
         assert c.get("/api/health").json()["version"] == "1a2b3c4"
+
+
+def test_health_reports_build_commit_separately_from_version():
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    from .conftest import FIXTURE_CSV
+
+    # A label that claims a release the code was not built from must stay visible as a mismatch.
+    settings = Settings(
+        data_backend="memory", sample_csv=FIXTURE_CSV, app_version="2b2b2b2", build_commit="1a1a1a1"
+    )
+    with TestClient(create_app(settings)) as c:
+        body = c.get("/api/health").json()
+    assert (body["version"], body["commit"]) == ("2b2b2b2", "1a1a1a1")
 
 
 def test_list_sorted_by_score_by_default(client):
