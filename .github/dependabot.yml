@@ -34,6 +34,10 @@ updates:
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      # maven image tags carry the JDK in a suffix (3.10.2-eclipse-temurin-21). Dependabot only
+      # compares the Maven version, so it proposes tags that silently switch the JDK (to 27).
+      # The build image is bumped by hand, together with the Java version in CI and the pom.
+      - dependency-name: maven
 
   - package-ecosystem: docker-compose
     directory: /
