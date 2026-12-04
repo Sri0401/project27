@@ -40,12 +40,24 @@ jobs:
           while ((SECONDS < deadline)); do
             health="$(curl -fsS --max-time 10 "$LIVE_URL/api/health" || echo '{}')"
             version="$(jq -r '.version // "unknown"' <<<"$health")"
+            commit="$(jq -r '.commit // "unknown"' <<<"$health")"
             status="$(jq -r '.status // "unreachable"' <<<"$health")"
+            # "version" is a label the VM sets; "commit" is baked into the image from the code that
+            # was built. In December 2026 the label said a release was live while the old code ran
+            # (docs/incidents/2026-12-deploy-loop.md), so both must match.
             if [[ "$version" == "$want" && "$status" == "ok" ]]; then
-              echo "::notice::Live site is serving $want and reports healthy"
-              exit 0
+              if [[ "$commit" == "$want" ]]; then
+                echo "::notice::Live site is serving $want (built from $commit) and reports healthy"
+                exit 0
+              elif [[ "$commit" == "unknown" ]]; then
+                # Only the first rollout of this check: the VM's previous deploy.sh built it.
+                echo "::warning::The live site reports version $want but not the commit it was built from"
+                exit 0
+              fi
+              echo "::error::The live site claims $want but its image was built from $commit"
+              exit 1
             fi
-            echo "$(date -u +%H:%M:%S) live version=$version status=$status"
+            echo "$(date -u +%H:%M:%S) live version=$version commit=$commit status=$status"
             sleep 30
           done
           echo "::error::The live site did not report commit $want within 20 minutes. Check the VM: journalctl -u urbanpulse-deploy -n 50"

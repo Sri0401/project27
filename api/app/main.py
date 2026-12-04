@@ -126,6 +126,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             status="ok" if ok else "degraded",
             backend=cfg.data_backend,
             version=cfg.app_version,
+            commit=cfg.build_commit,
             checks=checks,
         )
         # 503 lets Docker health checks and load balancers notice a broken dependency.

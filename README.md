@@ -68,7 +68,7 @@ flowchart LR
 
 | Job description | Where it shows up here |
 |---|---|
-| Design, develop, test and maintain software components | Four components with clear boundaries, 72 automated tests, and linting enforced in CI |
+| Design, develop, test and maintain software components | Four components with clear boundaries, 74 automated tests, and linting enforced in CI |
 | Data pipelines and orchestration | An Apache Airflow DAG with parallel tasks, retries, a schedule and a data-quality gate. See [pipeline/README.md](pipeline/README.md) |
 | Integrations and RESTful services connecting data, analytical tools and visualisation | Integrates ABS REST services, the ABS Census, GTFS and the Kaggle API. Exposes a FastAPI REST API that feeds a Leaflet map and Chart.js. OpenAPI docs at `/api/docs` |
 | Urban research and policy context | Real neighbourhood indicators (transport access, green space, housing affordability, road safety) at the ABS SA2 geography used in Australian urban research |
@@ -79,6 +79,7 @@ flowchart LR
 | Infrastructure as Code | Terraform defines all Azure resources, is checked in CI (`fmt`, `validate`), and has guard rails against non-free resources |
 | Cloud-first, scalable deployments | Configured through environment variables (12-factor style), runs on an Azure VM, and can switch to managed Azure databases by changing only the URLs |
 | Usable, secure, well-governed systems | Data lineage (every dataset version traceable to its source files by checksum), data licences and attribution recorded, documented method and limitations, validation at every boundary, parameterised SQL, constant-time API-key check, non-root containers, CSP headers, ingestion audit log |
+| Production support and troubleshooting | Diagnosed a silent deployment loop that rebuilt the app every 5 minutes for six weeks and eventually took the VM down. Traced it through systemd and Docker logs to a git file-mode change and bash's `set -e` being ignored inside an `if`. Fixed it, reproduced it in a test harness, and made `/api/health` report the commit the image was built from. See the [incident write-up](docs/incidents/2026-12-deploy-loop.md) |
 | Documentation and support | This README, third-party data notices ([NOTICE.md](NOTICE.md)), auto-generated API docs, a data dictionary with sources and limitations, and deployment guides |
 
 ## Quick start
@@ -170,7 +171,7 @@ Percentile ranks are used instead of min-max scaling because real data has outli
 ## Testing
 
 ```bash
-cd api && ruff check . && pytest            # 38 tests: scoring, filtering, validation, auth, attribution, MongoDB repositories, provenance, data contracts
+cd api && ruff check . && pytest            # 40 tests: scoring, filtering, validation, auth, attribution, MongoDB repositories, provenance, data contracts
 cd pipeline && ruff check . && pytest       # 25 tests: parsing, spatial counting, joins, quality checks, stages, manifest
 # + 4 Airflow DAG tests (structure, schedule, dependencies, retries), run in WSL/Linux and in CI
 cd ingestor && mvn verify                   # 5 tests: CSV parsing and validation
@@ -193,6 +194,8 @@ terraform apply tfplan
 ```
 
 See [deploy/terraform/README.md](deploy/terraform/README.md) for setup, and [deploy/azure/README.md](deploy/azure/README.md) for the cost rules and a manual portal route.
+
+`/api/health` reports two things: `version`, the release the VM says it deployed, and `commit`, the git commit baked into the image when it was built. The deploy workflow requires both to match. In December 2026 the version label claimed new releases while the old code kept running. The [incident write-up](docs/incidents/2026-12-deploy-loop.md) covers how it was found, the root cause and the fix.
 
 ## Project structure
 

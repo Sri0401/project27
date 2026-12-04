@@ -145,4 +145,5 @@ class Health(BaseModel):
     status: Literal["ok", "degraded"]
     backend: str
     version: str = Field(description="Git commit the server is running; 'dev' outside a deployment")
+    commit: str = Field(description="Git commit the image was built from; 'unknown' if built without it")
     checks: dict[str, bool]

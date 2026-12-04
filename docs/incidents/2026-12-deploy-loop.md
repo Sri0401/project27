@@ -51,6 +51,8 @@ The scripts in `deploy/vm/` are now committed with the executable bit, so `chmod
 | Commit that changes `deploy.sh` | Reports success 3 times, `HEAD` never moves, 3 rebuilds | Deploys once, `HEAD` = target, 1 rebuild |
 | Release that fails its health check | Deploys and rolls back on every run, 6 rebuilds | Tries once, rolls back, then waits: 2 rebuilds |
 
+**Follow-up:** `/api/health` now also reports `commit`, the git commit baked into the API image at build time. The deploy script and the GitHub deploy workflow both require it to match the release. A label that claims a release whose code was never built now fails the rollout, so this class of bug can't pass silently again.
+
 ## Lessons
 
 - **`set -e` is not error handling.** Check each step explicitly in any function whose result is tested.
