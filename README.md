@@ -1,6 +1,7 @@
 # UrbanPulse: neighbourhood liveability data platform
 
 [![CI](https://github.com/Sri0401/project27/actions/workflows/ci.yml/badge.svg)](https://github.com/Sri0401/project27/actions/workflows/ci.yml)
+[![Security](https://github.com/Sri0401/project27/actions/workflows/security.yml/badge.svg)](https://github.com/Sri0401/project27/actions/workflows/security.yml)
 
 **Live demo:** http://4.196.164.233 · **API docs:** http://4.196.164.233/api/docs
 (Azure free-tier VM in Australia East, provisioned with Terraform. A small personal demo, so it may occasionally be offline.)
@@ -58,7 +59,7 @@ flowchart LR
 | [api/](api/) | Python 3.11, FastAPI, Pydantic, psycopg 3, PyMongo, pytest, mongomock | REST endpoints, a provenance store and catalogue statistics in MongoDB (aggregation pipelines, upserts, indexes), input validation, derived indicators, percentile-based scoring, GeoJSON output, an API-key-protected write endpoint and a health check. The repository pattern lets the same code run against Postgres/Mongo or in memory. |
 | [web/](web/) | HTML/CSS/JS, Leaflet, Chart.js, Nginx | Map, chart, searchable and sortable table, and filters. Nginx serves the static files, proxies `/api` and sets security headers (CSP and others). |
 | [docker-compose.yml](docker-compose.yml) | Docker Compose | Five services with health checks and start-up ordering. The databases are not exposed to the host. |
-| [.github/workflows/](.github/workflows/) | GitHub Actions | Lint and tests for every component, Airflow DAG and Terraform validation, a full-stack Docker smoke test, and verification of each production rollout. |
+| [.github/workflows/](.github/workflows/) | GitHub Actions, Trivy, Dependabot | Lint and tests for every component, Airflow DAG and Terraform validation, a full-stack Docker smoke test, verification of each production rollout, Trivy vulnerability scanning of every container image, and Dependabot dependency updates. |
 | [deploy/vm/](deploy/vm/) | systemd, bash, GitHub API | **Pull-based continuous deployment**: the VM deploys `main` once CI passes, health-checks and rolls back on failure. SSH stays locked |
 | [deploy/terraform/](deploy/terraform/) | Terraform / OpenTofu, azurerm | Infrastructure as Code: network, firewall, VM and budget alert, with validations that keep it inside the Azure free tier. |
 | [deploy/azure/](deploy/azure/) | cloud-init, Azure portal | First-boot script that installs Docker and starts the stack, plus a manual portal guide. |
@@ -74,6 +75,7 @@ flowchart LR
 | Java, Python, JavaScript | Ingestor, pipeline and API, and frontend |
 | Web servers and databases: Nginx, PostgreSQL, MongoDB | Nginx reverse proxy. PostgreSQL for fixed-shape relational indicators. MongoDB for variable-shape documents: the dataset catalogue and versioned provenance records, queried with aggregation pipelines |
 | Version control, CI/CD, containerisation | Git workflow ([CONTRIBUTING.md](CONTRIBUTING.md)), PR template, GitHub Actions CI, pull-based continuous deployment with a CI gate and automatic rollback, multi-stage Dockerfiles |
+| Security and vulnerability scanning | Trivy scans every container image on each PR, push and weekly, reports to the GitHub Security tab and fails on fixable HIGH/CRITICAL CVEs; Dependabot keeps pip, Maven, Docker, Terraform and Actions dependencies current; third-party Actions pinned by commit SHA |
 | Infrastructure as Code | Terraform defines all Azure resources, is checked in CI (`fmt`, `validate`), and has guard rails against non-free resources |
 | Cloud-first, scalable deployments | Configured through environment variables (12-factor style), runs on an Azure VM, and can switch to managed Azure databases by changing only the URLs |
 | Usable, secure, well-governed systems | Data lineage (every dataset version traceable to its source files by checksum), data licences and attribution recorded, documented method and limitations, validation at every boundary, parameterised SQL, constant-time API-key check, non-root containers, CSP headers, ingestion audit log |
@@ -176,6 +178,8 @@ cd ingestor && mvn verify                   # 5 tests: CSV parsing and validatio
 
 CI also validates the Terraform, starts the full Docker stack, loads the real dataset and runs `curl` checks through Nginx. See [ci.yml](.github/workflows/ci.yml).
 
+A separate [security.yml](.github/workflows/security.yml) workflow builds each image and scans it with **Trivy** for known vulnerabilities in OS packages and application dependencies. Findings go to the repository's Security tab, and the job fails on HIGH or CRITICAL vulnerabilities that have a fix. It runs on every PR, on `main`, and weekly to catch new CVEs in unchanged images. It is deliberately not part of the CI deploy gate. **Dependabot** ([dependabot.yml](.github/dependabot.yml)) opens weekly update PRs for pip, Maven, Docker base images, Compose, Terraform and GitHub Actions.
+
 ## Deploying to Azure
 
 The stack runs on one Azure for Students free-tier VM (`Standard_B2ats_v2` or `Standard_B1s`, with a 64 GiB P6 disk). A cloud-init script installs Docker and starts everything on first boot. After that, the VM **deploys every green commit on `main` by itself** ([deploy/vm/](deploy/vm/README.md)).
@@ -200,7 +204,7 @@ api/              FastAPI service (app/, tests/, Dockerfile)
 web/              Static frontend + nginx.conf
 deploy/terraform/ Infrastructure as Code for Azure
 deploy/azure/     cloud-init and manual portal guide
-.github/          CI workflows and PR template
+.github/          CI and security workflows, Dependabot config, PR template
 ```
 
 ## Licence
@@ -217,4 +221,4 @@ Based on ABS data: Australian Bureau of Statistics, 2021 Census of Population an
 - Let users change the score weights through query parameters.
 - Weight stops by service frequency from GTFS `stop_times`, not just stop count.
 - Add a Spring Boot version of the ingestor with a REST trigger and a scheduled run.
-- Add Playwright browser tests and Trivy image scanning in CI.
+- Add Playwright browser tests in CI.

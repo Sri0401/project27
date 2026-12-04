@@ -1,0 +1,68 @@
+name: Security
+
+# Builds each container image and scans it with Trivy for known vulnerabilities in the OS
+# packages and the application dependencies inside it (pip packages, the ingestor's jar).
+#
+# Kept separate from CI on purpose: the VM deploys once the "CI" workflow passes, and a CVE
+# published today against an unchanged base image should raise an alert, not block a release.
+# The weekly run catches new CVEs in images whose code has not changed.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 3 * * 1"  # Mondays 03:17 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  trivy-image:
+    name: Trivy image scan (${{ matrix.image }})
+    runs-on: ubuntu-24.04  # pinned: ubuntu-latest is moving to 26.04
+    permissions:
+      contents: read
+      security-events: write  # upload results to the repository's Security tab
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [api, ingestor, web]
+    env:
+      IMAGE: urbanpulse-${{ matrix.image }}:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build the image
+        run: docker build --pull -t "$IMAGE" "./${{ matrix.image }}"
+
+      # Third-party actions are pinned to a full commit SHA, because a tag can be moved to
+      # malicious code (trivy-action's tags were hijacked in 2026). Dependabot keeps the pins current.
+      - name: Scan, all severities, for the Security tab
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE }}
+          format: sarif
+          output: trivy-${{ matrix.image }}.sarif
+
+      - name: Upload results to GitHub code scanning
+        # Pull requests from forks get a read-only token and cannot upload.
+        if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934  # v4.39.5
+        with:
+          sarif_file: trivy-${{ matrix.image }}.sarif
+          category: trivy-${{ matrix.image }}
+
+      - name: Fail on HIGH or CRITICAL vulnerabilities that have a fix
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE }}
+          format: table
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true  # nothing to act on until upstream ships a fix
+          exit-code: "1"
+          skip-setup-trivy: true  # installed by the first scan
