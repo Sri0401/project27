@@ -4,6 +4,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1
 
+# Apply the latest Debian security fixes and replace the pip and setuptools bundled with the
+# base image, which lag behind and carry known vulnerabilities.
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* \
+    && pip install --upgrade pip setuptools wheel
+
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install -r requirements.txt
