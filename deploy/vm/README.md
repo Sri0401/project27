@@ -48,6 +48,7 @@ ssh -i ~/.ssh/urbanpulse_ed25519 azureuser@<vm-ip> \
 - **CI gate:** the VM asks the public GitHub API whether the `CI` workflow succeeded for the exact commit. A failing or still-running build is never deployed.
 - **Safe self-update:** `deploy.sh` runs everything inside `main()`, because `git checkout` replaces the script while it runs.
 - **Rollback:** if the new version isn't healthy within 5 minutes, the previous commit is checked out and rebuilt.
+- **No retry storms:** a commit that failed is recorded in `.deploy-failed` and not tried again until a newer commit arrives. Every step of a rollout is checked explicitly, and the checkout is verified, so a step that fails can't be reported as a success. See the [December 2026 incident](../../docs/incidents/2026-12-deploy-loop.md) for why.
 
 ## Operating it
 
@@ -56,4 +57,6 @@ journalctl -u urbanpulse-deploy -n 50        # recent deployments and their outc
 systemctl list-timers urbanpulse-deploy.timer  # when the next check runs
 sudo systemctl start urbanpulse-deploy        # check for a release right now
 curl -s localhost/api/health                  # shows the deployed version
+git -C ~/urbanpulse rev-parse --short HEAD    # should match that version
+rm ~/urbanpulse/.deploy-failed                # retry a commit that failed to deploy
 ```
