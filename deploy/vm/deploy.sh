@@ -14,6 +14,7 @@ BRANCH="${BRANCH:-main}"
 CI_WORKFLOW="${CI_WORKFLOW:-CI}"
 HEALTH_URL="${HEALTH_URL:-http://localhost/api/health}"
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-300}"
+FAILED_FILE="${FAILED_FILE:-$REPO_DIR/.deploy-failed}"  # last commit that failed to deploy
 
 log() { echo "[deploy] $*"; }
 
@@ -25,17 +26,27 @@ set_version() {
   fi
 }
 
+# Every step ends in `|| return 1`: roll_out is called from an `if`, and bash ignores `set -e`
+# inside a function called there. Without these, a failed checkout went unnoticed: the old code
+# was rebuilt and labelled with the new version, health checks passed, and every 5-minute run
+# tried again. That loop rebuilt the images ~245 times a day until the 1 GB VM ran out of memory.
 roll_out() {
   local commit="$1"
-  git checkout --quiet --detach "$commit"
-  set_version "${commit:0:7}"
-  docker compose build --quiet
+  # --force: the VM never edits tracked files, so any local change (such as a file mode from
+  # chmod) is drift, and must not block a deploy. .env is untracked and is kept.
+  git checkout --quiet --force --detach "$commit" || return 1
+  if [[ "$(git rev-parse HEAD)" != "$(git rev-parse "$commit^{commit}")" ]]; then
+    log "Checkout of ${commit:0:7} did not take effect"
+    return 1
+  fi
+  set_version "${commit:0:7}" || return 1
+  docker compose build --quiet || return 1
   # Load the dataset first (a cheap snapshot load; starts the databases if needed), then start the
   # new version. The new APP_VERSION makes Compose recreate the API, which records the manifest on
   # start-up. So by the time /api/health reports the new version, the release is fully in place.
   # Reporting the version earlier, then restarting, let the rollout check hit a restarting API.
-  docker compose run --rm ingestor
-  docker compose up -d --remove-orphans
+  docker compose run --rm ingestor || return 1
+  docker compose up -d --remove-orphans || return 1
 }
 
 healthy() {
@@ -65,6 +76,13 @@ main() {
     return 0  # already running the latest commit
   fi
 
+  # A commit that already failed (and was rolled back) is not retried every 5 minutes: each try
+  # rebuilds every image, which on a 1 GB VM is enough to starve it. The next commit is tried as
+  # normal. To retry the same commit by hand: rm "$FAILED_FILE".
+  if [[ -f "$FAILED_FILE" && "$(cat "$FAILED_FILE")" == "$target" ]]; then
+    return 0
+  fi
+
   # Only deploy commits that passed CI. The repository is public, so no token is needed.
   repo_path="$(git remote get-url origin | sed -E 's#(https://github.com/|git@github.com:)##; s#\.git$##')"
   ci_result="$(curl -fsS --max-time 20 \
@@ -79,11 +97,13 @@ main() {
   log "Deploying ${target:0:7} (currently ${current:0:7})"
   if roll_out "$target" && healthy "$target"; then
     docker image prune -f >/dev/null
+    rm -f "$FAILED_FILE"
     log "Deployed ${target:0:7} successfully"
     exit 0
   fi
 
-  log "Deployment of ${target:0:7} failed its health check; rolling back to ${current:0:7}"
+  echo "$target" > "$FAILED_FILE"
+  log "Deployment of ${target:0:7} failed; rolling back to ${current:0:7}"
   roll_out "$current" || true
   if healthy "$current"; then
     log "Rolled back to ${current:0:7}"

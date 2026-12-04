@@ -28,3 +28,4 @@ crash.log
 *.tfplan
 tfplan
 plan.txt
+.deploy-failed
