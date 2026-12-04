@@ -4,16 +4,19 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1
 
-# Apply the latest Debian security fixes and replace the pip and setuptools bundled with the
-# base image, which lag behind and carry known vulnerabilities.
+# Apply the latest Debian security fixes.
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
-    && rm -rf /var/lib/apt/lists/* \
-    && pip install --upgrade pip setuptools wheel
+    && rm -rf /var/lib/apt/lists/*
 
+# Install the app's packages, then remove pip: nothing runs it at runtime, and it vendors an
+# old copy of setuptools that scanners flag (pip/_vendor/bom.cdx.json lists setuptools 70.3.0).
+# setuptools is upgraded because the base image's copy lags behind its security fixes.
 WORKDIR /app
 COPY requirements.txt .
-RUN pip install -r requirements.txt
+RUN pip install --upgrade setuptools wheel \
+    && pip install -r requirements.txt \
+    && pip uninstall -y pip
 
 COPY app ./app
 
